@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Fluxo de Caixa</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-4">
+
+  <!-- 1. TELA DE LOGIN (E-MAIL E SENHA - APENAS 1ª VEZ NO APARELHO) -->
+  <div id="login-screen" class="w-full max-w-sm bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700 hidden">
+    <div class="text-center mb-6">
+      <h1 class="text-2xl font-bold text-emerald-400">Fluxo de Caixa</h1>
+      <p class="text-xs text-slate-400 mt-1">Acesso exclusivo para usuários autorizados</p>
+    </div>
+    <form id="login-form" class="space-y-4">
+      <div>
+        <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">E-mail</label>
+        <input type="email" id="email" required autocomplete="email"
+          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-emerald-500">
+      </div>
+      <div>
+        <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1">Senha</label>
+        <input type="password" id="password" required autocomplete="current-password"
+          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-emerald-500">
+      </div>
+      <p id="login-error" class="text-red-400 text-xs hidden"></p>
+      <button type="submit" id="btn-login"
+        class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-lg transition">
+        Entrar
+      </button>
+    </form>
+  </div>
+
+  <!-- 2. TELA DE BLOQUEIO NATIVO (PIN / BIOMETRIA DO CELULAR) -->
+  <div id="lock-screen" class="w-full max-w-sm bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700 text-center hidden">
+    <div class="w-16 h-16 bg-emerald-500/15 border border-emerald-500/30 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
+      🔒
+    </div>
+    <h1 class="text-xl font-bold text-emerald-400">Fluxo de Caixa</h1>
+    <p id="lock-user-email" class="text-xs text-slate-400 mt-1 mb-6"></p>
+
+    <button type="button" onclick="desbloquearComBiometria()"
+      class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3.5 rounded-xl transition shadow mb-3">
+      Desbloquear com PIN / Biometria
+    </button>
+
+    <p id="lock-error" class="text-red-400 text-xs mb-3 hidden"></p>
+
+    <button type="button" onclick="logout()" class="text-xs text-slate-400 hover:text-slate-200 underline">
+      Trocar conta / Entrar com senha
+    </button>
+  </div>
+
+  <!-- 3. TELA PRINCIPAL DE LANÇAMENTO -->
+  <div id="app-screen" class="w-full max-w-sm bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700 hidden">
+    <div class="flex justify-between items-center mb-4">
+      <div>
+        <h2 class="text-lg font-bold text-emerald-400">Novo Lançamento</h2>
+        <p id="user-display" class="text-xs text-slate-400"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-ativar-bio" onclick="ativarBiometria()" title="Ativar bloqueio por PIN/Biometria"
+          class="text-xs bg-slate-700 hover:bg-slate-600 text-emerald-300 px-2.5 py-1.5 rounded-lg hidden">
+          🔒 Ativar PIN
+        </button>
+        <button onclick="logout()" class="text-xs text-slate-400 hover:text-red-400 border border-slate-700 px-2.5 py-1.5 rounded-lg">
+          Sair
+        </button>
+      </div>
+    </div>
+
+    <!-- BOTÃO DE CÂMERA / LEITURA DE NF -->
+    <div class="mb-5">
+      <input type="file" id="camera-input" accept="image/*" capture="environment" class="hidden" onchange="processarFoto(event)">
+      <button type="button" id="btn-camera" onclick="document.getElementById('camera-input').click()"
+        class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-sm shadow transition">
+        <span>📷</span> <span id="camera-text">Fotografar NF / Comprovante</span>
+      </button>
+    </div>
+
+    <form id="expense-form" class="space-y-3.5">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Data</label>
+          <input type="date" id="data_lancamento" required
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Status</label>
+          <select id="status" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+            <option value="Pago">Pago</option>
+            <option value="Recebido">Recebido</option>
+            <option value="Pendente">Pendente</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Tipo (Coluna C)</label>
+        <select id="tipo" onchange="ajustarStatusPadrao()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+          <option value="Despesas Variáveis">Despesas Variáveis</option>
+          <option value="Despesas Fixas">Despesas Fixas</option>
+          <option value="Receitas">Receitas</option>
+          <option value="Empréstimos">Empréstimos</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Categoria (Coluna D)</label>
+        <select id="categoria" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+          <option value="Rotina e Estilo de Vida">Rotina e Estilo de Vida</option>
+          <option value="Moradia e Contas">Moradia e Contas</option>
+          <option value="Obra / Construção">Obra / Construção</option>
+          <option value="Alimentação / Supermercado">Alimentação / Supermercado</option>
+          <option value="Transporte / Combustível">Transporte / Combustível</option>
+          <option value="Saúde / Farmácia">Saúde / Farmácia</option>
+          <option value="Financiamentos">Financiamentos (Viacred)</option>
+          <option value="Salários">Salários</option>
+          <option value="Renda Extra / Serviços">Renda Extra / Serviços</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Descrição (Coluna E)</label>
+        <input type="text" id="descricao" list="sugestoes-descricao" placeholder="Ex: Celesc Casa, Rega Materiais..." required
+          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+        <datalist id="sugestoes-descricao">
+          <option value="Energia Elétrica, Água e Gás Casa">
+          <option value="Energia Elétrica, Água e Gás Construção">
+          <option value="Internet Fibra e Telefonia">
+          <option value="Plano de Saúde Luis">
+          <option value="APP Creche">
+          <option value="Leandro (Obra / Reforma)">
+          <option value="Pré-Aprovado 1 (Viacred)">
+          <option value="Pré-Aprovado 2 (Viacred)">
+          <option value="Salário 1 (Luis Carlos Rocha)">
+          <option value="Salário 2 (Ana Paula)">
+        </datalist>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Valor Realizado (R$)</label>
+          <input type="number" step="0.01" min="0.01" id="valor_realizado" placeholder="0,00" required
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Previsto (Opcional)</label>
+          <input type="number" step="0.01" min="0" id="valor_previsto" placeholder="Igual ao Real"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+        </div>
+      </div>
+
+      <p id="status-msg" class="text-xs text-center hidden py-1 rounded"></p>
+
+      <button type="submit" id="btn-salvar"
+        class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-lg transition mt-2">
+        Salvar Lançamento
+      </button>
+    </form>
+  </div>
+
+  <script>
+    // =========================================================
+    // CONFIGURAÇÕES (PREENCHA ESTAS 3 LINHAS ANTES DE PUBLICAR)
+    // =========================================================
+    const SUPABASE_URL = 'https://agvmypuwteqcmyoqfiis.supabase.co/rest/v1/';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFndm15cHV3dGVxY215b3FmaWlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDAyODUsImV4cCI6MjExMTAxNjI4NX0.DzEP6Av8s_LsTsc_MoLZdsDSzAyKqzDdo1XddOmOjIA';
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyHl8lHmbJO1Z6CYG5xJdJLhU8_WPYjlb2T8vYLhQBF1L_9DkXdP4j1CcJzGZwzEhYXoQ/exec';
+
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const MESES_ABREV = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const BIO_KEY = 'fluxo_caixa_webauthn_cred_id';
+
+    const loginScreen = document.getElementById('login-screen');
+    const lockScreen = document.getElementById('lock-screen');
+    const appScreen = document.getElementById('app-screen');
+    let currentUser = null;
+
+    // --- UTILITÁRIOS ---
+    function definirDataLocalHoje() {
+      const hoje = new Date();
+      const dataLocal = new Date(hoje.getTime() - (hoje.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+      document.getElementById('data_lancamento').value = dataLocal;
+    }
+    definirDataLocalHoje();
+
+    function selecionarOpcaoSegura(selectId, valor, padrao) {
+      const select = document.getElementById(selectId);
+      const existe = Array.from(select.options).some(opt => opt.value === valor);
+      select.value = existe ? valor : padrao;
+    }
+
+    function ajustarStatusPadrao() {
+      const tipo = document.getElementById('tipo').value;
+      document.getElementById('status').value = (tipo === 'Receitas') ? 'Recebido' : 'Pago';
+    }
+
+    function bufferToBase64(buffer) {
+      return btoa(String.fromCharCode(...new Uint8Array(buffer)));
+    }
+
+    function base64ToUint8Array(base64) {
+      return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+    }
+
+    // --- COMUNICAÇÃO COM O APPS SCRIPT (SEM ERRO DE CORS) ---
+    async function chamarAppsScript(payload) {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session || !session.access_token) {
+        await logout();
+        throw new Error('Sessão expirada. Faça login novamente.');
+      }
+
+      // text/plain evita requisição preflight OPTIONS que o Google Apps Script bloqueia
+      const resp = await fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ ...payload, accessToken: session.access_token })
+      });
+
+      const json = await resp.json();
+      if (!json.ok) throw new Error(json.erro || 'Erro no servidor da planilha.');
+      return json.dados;
+    }
+
+    // --- WEBAUTHN (PIN / BIOMETRIA NATIVA DO APARELHO) ---
+    async function suportaBiometria() {
+      return window.PublicKeyCredential &&
+        await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    }
+
+    async function ativarBiometria() {
+      const statusMsg = document.getElementById('status-msg');
+      try {
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge,
+            rp: { name: 'Fluxo de Caixa' },
+            user: {
+              id: new TextEncoder().encode(currentUser.id),
+              name: currentUser.email,
+              displayName: currentUser.email
+            },
+            pubKeyCredParams: [
+              { alg: -7, type: 'public-key' },   // ES256 (Android/iOS)
+              { alg: -257, type: 'public-key' }  // RS256 (Fallback)
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'platform',
+              userVerification: 'required'
+            },
+            timeout: 60000
+          }
+        });
+
+        localStorage.setItem(BIO_KEY, bufferToBase64(cred.rawId));
+        document.getElementById('btn-ativar-bio').classList.add('hidden');
+        statusMsg.textContent = '🔒 PIN / Biometria do celular ativado com sucesso!';
+        statusMsg.className = 'text-xs text-center py-1 rounded text-emerald-400';
+      } catch (err) {
+        statusMsg.textContent = 'Não foi possível ativar biometria: ' + err.message;
+        statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
+      }
+    }
+
+    async function desbloquearComBiometria() {
+      const lockError = document.getElementById('lock-error');
+      lockError.classList.add('hidden');
+      const savedId = localStorage.getItem(BIO_KEY);
+
+      if (!savedId) {
+        mostrarApp(currentUser);
+        return;
+      }
+
+      try {
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        await navigator.credentials.get({
+          publicKey: {
+            challenge,
+            allowCredentials: [{
+              id: base64ToUint8Array(savedId),
+              type: 'public-key',
+              transports: ['internal']
+            }],
+            userVerification: 'required',
+            timeout: 60000
+          }
+        });
+        mostrarApp(currentUser);
+      } catch (err) {
+        lockError.textContent = 'Verificação cancelada ou falhou. Toque novamente para desbloquear.';
+        lockError.classList.remove('hidden');
+      }
+    }
+
+    // --- CONTROLE DE TELAS E SESSÃO ---
+    function mostrarLogin() {
+      loginScreen.classList.remove('hidden');
+      lockScreen.classList.add('hidden');
+      appScreen.classList.add('hidden');
+    }
+
+    function mostrarTelaBloqueio(user) {
+      currentUser = user;
+      document.getElementById('lock-user-email').textContent = user.email;
+      loginScreen.classList.add('hidden');
+      appScreen.classList.add('hidden');
+      lockScreen.classList.remove('hidden');
+      desbloquearComBiometria(); // Já dispara o PIN/Biometria ao abrir o app
+    }
+
+    async function mostrarApp(user) {
+      currentUser = user;
+      document.getElementById('user-display').textContent = user.email;
+      loginScreen.classList.add('hidden');
+      lockScreen.classList.add('hidden');
+      appScreen.classList.remove('hidden');
+
+      // Mostra botão "Ativar PIN" se o aparelho suportar e ainda não estiver ativo
+      if (!localStorage.getItem(BIO_KEY) && await suportaBiometria()) {
+        document.getElementById('btn-ativar-bio').classList.remove('hidden');
+      }
+    }
+
+    async function iniciar() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session) {
+        mostrarLogin();
+      } else if (localStorage.getItem(BIO_KEY)) {
+        mostrarTelaBloqueio(session.user);
+      } else {
+        mostrarApp(session.user);
+      }
+    }
+    iniciar();
+
+    // --- LOGIN ---
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const errorMsg = document.getElementById('login-error');
+      const btnLogin = document.getElementById('btn-login');
+
+      errorMsg.classList.add('hidden');
+      btnLogin.disabled = true;
+      btnLogin.textContent = 'Entrando...';
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      btnLogin.disabled = false;
+      btnLogin.textContent = 'Entrar';
+
+      if (error) {
+        errorMsg.textContent = 'Acesso negado. Verifique e-mail e senha.';
+        errorMsg.classList.remove('hidden');
+      } else {
+        mostrarApp(data.user);
+      }
+    });
+
+    // --- LEITURA DE NF POR FOTO ---
+    function processarFoto(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const btnCamera = document.getElementById('btn-camera');
+      const cameraText = document.getElementById('camera-text');
+      const statusMsg = document.getElementById('status-msg');
+
+      btnCamera.disabled = true;
+      cameraText.textContent = 'Lendo NF com IA...';
+      statusMsg.classList.add('hidden');
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = async function() {
+          const canvas = document.createElement('canvas');
+          const maxDim = 1024;
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height && width > maxDim) {
+            height *= maxDim / width;
+            width = maxDim;
+          } else if (height > maxDim) {
+            width *= maxDim / height;
+            height = maxDim;
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          const base64Clean = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+
+          try {
+            const dados = await chamarAppsScript({
+              acao: 'extrair_nf',
+              base64Image: base64Clean,
+              mimeType: 'image/jpeg'
+            });
+
+            if (dados.data_lancamento && /^\d{4}-\d{2}-\d{2}$/.test(dados.data_lancamento)) {
+              document.getElementById('data_lancamento').value = dados.data_lancamento;
+            }
+            if (dados.tipo) {
+              selecionarOpcaoSegura('tipo', dados.tipo, 'Despesas Variáveis');
+              ajustarStatusPadrao();
+            }
+            if (dados.categoria) {
+              selecionarOpcaoSegura('categoria', dados.categoria, 'Rotina e Estilo de Vida');
+            }
+            if (dados.descricao) document.getElementById('descricao').value = dados.descricao;
+            if (dados.valor_realizado) document.getElementById('valor_realizado').value = dados.valor_realizado;
+
+            statusMsg.textContent = '✨ Cupom lido! Confira os campos e clique em Salvar.';
+            statusMsg.className = 'text-xs text-center py-1 rounded text-indigo-300';
+          } catch (err) {
+            statusMsg.textContent = 'Erro ao ler imagem: ' + err.message;
+            statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
+          } finally {
+            btnCamera.disabled = false;
+            cameraText.textContent = 'Fotografar NF / Comprovante';
+            event.target.value = '';
+          }
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // --- SALVAR LANÇAMENTO ---
+    document.getElementById('expense-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btn-salvar');
+      const statusMsg = document.getElementById('status-msg');
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+
+      const dataStr = document.getElementById('data_lancamento').value;
+      const mesAbrev = MESES_ABREV[parseInt(dataStr.split('-')[1], 10) - 1];
+      const valReal = parseFloat(document.getElementById('valor_realizado').value);
+      const valPrevInput = document.getElementById('valor_previsto').value;
+
+      const payload = {
+        data_lancamento: dataStr,
+        mes: mesAbrev,
+        tipo: document.getElementById('tipo').value,
+        categoria: document.getElementById('categoria').value,
+        descricao: document.getElementById('descricao').value.trim(),
+        valor_previsto: valPrevInput ? parseFloat(valPrevInput) : valReal,
+        valor_realizado: valReal,
+        status: document.getElementById('status').value,
+        usuario_email: currentUser.email
+      };
+
+      const { error } = await supabaseClient.from('lancamentos').insert([payload]);
+
+      if (error) {
+        statusMsg.textContent = 'Erro ao salvar: ' + error.message;
+        statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
+        btn.disabled = false;
+        btn.textContent = 'Salvar Lançamento';
+        return;
+      }
+
+      statusMsg.textContent = 'Salvo no Supabase! Sincronizando com a planilha...';
+      statusMsg.className = 'text-xs text-center py-1 rounded text-emerald-400';
+      document.getElementById('descricao').value = '';
+      document.getElementById('valor_realizado').value = '';
+      document.getElementById('valor_previsto').value = '';
+
+      try {
+        const res = await chamarAppsScript({ acao: 'sincronizar' });
+        if (res && res.sucesso === false) {
+          statusMsg.textContent = 'Salvo no banco, erro na planilha: ' + res.erro;
+          statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
+        } else {
+          statusMsg.textContent = '✅ Gravado no Supabase e na aba Lançamentos!';
+          statusMsg.className = 'text-xs text-center py-1 rounded text-emerald-400';
+        }
+      } catch (err) {
+        statusMsg.textContent = 'Salvo no banco, erro ao sincronizar: ' + err.message;
+        statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Salvar Lançamento';
+      }
+    });
+
+    async function logout() {
+      localStorage.removeItem(BIO_KEY);
+      await supabaseClient.auth.signOut();
+      currentUser = null;
+      mostrarLogin();
+    }
+  </script>
+</body>
+</html>
