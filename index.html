@@ -218,12 +218,25 @@
         throw new Error('Sessão expirada. Faça login novamente.');
       }
 
-      // text/plain evita requisição preflight OPTIONS que o Google Apps Script bloqueia
+      const corpo = JSON.stringify({ ...payload, accessToken: session.access_token });
+
+      // Sincronização: evita o falso erro de CORS no redirecionamento do Google
+      if (payload.acao === 'sincronizar') {
+        await fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          credentials: 'omit',
+          body: corpo
+        });
+        return { sucesso: true };
+      }
+
+      // Leitura de NF com IA (precisa ler o JSON de retorno)
       const resp = await fetch(APPS_SCRIPT_URL, {
         method: 'POST',
+        credentials: 'omit',
         redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ ...payload, accessToken: session.access_token })
+        body: corpo
       });
 
       const json = await resp.json();
