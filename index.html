@@ -419,10 +419,15 @@
           const base64Clean = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
 
           try {
-            const dados = await chamarAppsScript({
-              acao: 'extrair_nf',
-              base64Image: base64Clean,
-              mimeType: 'image/jpeg'
+         const { data: dados, error } = await supabaseClient.functions.invoke('ler-nf', {
+           body: {
+             base64Image: base64Clean,
+             mimeType: 'image/jpeg'
+           }
+         });
+
+         if (error) throw new Error(error.message || 'Falha na função ler-nf.');
+         if (dados && dados.erro) throw new Error(dados.erro);
             });
 
             if (dados.data_lancamento && /^\d{4}-\d{2}-\d{2}$/.test(dados.data_lancamento)) {
