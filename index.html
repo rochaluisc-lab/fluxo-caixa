@@ -1,6 +1,3 @@
-const SUPABASE_URL = 'https://agvmypuwteqcmyoqfiis.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFndm15cHV3dGVxY215b3FmaWlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDAyODUsImV4cCI6MjExMTAxNjI4NX0.DzEP6Av8s_LsTsc_MoLZdsDSzAyKqzDdo1XddOmOjIA';
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fjw5g5znQLswvPGKjTMF5Pt5XvmWlEdn9zaGYrtCDEtTAxIIxv4AsdKA/exec';
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -10,10 +7,34 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Fluxo de Caixa</title>
+  <!-- Tailwind CSS e cliente oficial do Supabase -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-4">
+
+  <!-- 0. TELA DE CARREGAMENTO / DIAGNÓSTICO (IMPEDE TELA PRETA) -->
+  <div id="loading-screen" class="w-full max-w-sm bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700 text-center">
+    <div id="loading-spinner" class="w-10 h-10 border-4 border-emerald-500/30 border-t-emerald-400 rounded-full animate-spin mx-auto mb-4"></div>
+    <h1 class="text-lg font-bold text-emerald-400">Fluxo de Caixa</h1>
+    <p id="loading-text" class="text-xs text-slate-400 mt-1">Carregando aplicativo...</p>
+
+    <!-- BOX DE ERRO VISÍVEL CASO FALTE CONFIGURAÇÃO OU OCORRA FALHA -->
+    <div id="boot-error-box" class="hidden mt-4 text-left bg-red-950/60 border border-red-500/40 rounded-xl p-3.5 space-y-2.5">
+      <p class="text-xs font-semibold text-red-300">⚠️ Não foi possível abrir o app:</p>
+      <p id="boot-error-msg" class="text-xs text-red-200 break-words leading-relaxed"></p>
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="window.location.reload()"
+          class="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-xs font-medium py-2 rounded-lg transition">
+          Recarregar
+        </button>
+        <button type="button" onclick="resetarSessaoLocal()"
+          class="flex-1 bg-red-600/80 hover:bg-red-500 text-white text-xs font-medium py-2 rounded-lg transition">
+          Ir para Login
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- 1. TELA DE LOGIN -->
   <div id="login-screen" class="w-full max-w-sm bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700 hidden">
@@ -68,11 +89,11 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
         <p id="user-display" class="text-xs text-slate-400"></p>
       </div>
       <div class="flex items-center gap-2">
-        <button id="btn-ativar-bio" onclick="ativarBiometria()" title="Ativar bloqueio por PIN/Biometria"
+        <button id="btn-ativar-bio" type="button" onclick="ativarBiometria()" title="Ativar bloqueio por PIN/Biometria"
           class="text-xs bg-slate-700 hover:bg-slate-600 text-emerald-300 px-2.5 py-1.5 rounded-lg hidden">
           🔒 Ativar PIN
         </button>
-        <button onclick="logout()" class="text-xs text-slate-400 hover:text-red-400 border border-slate-700 px-2.5 py-1.5 rounded-lg">
+        <button type="button" onclick="logout()" class="text-xs text-slate-400 hover:text-red-400 border border-slate-700 px-2.5 py-1.5 rounded-lg">
           Sair
         </button>
       </div>
@@ -175,7 +196,7 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
         </select>
       </div>
 
-      <!-- PAINEL INTELIGENTE DO CARTÃO DE CRÉDITO (ABRE AUTOMATICAMENTE) -->
+      <!-- PAINEL INTELIGENTE DO CARTÃO DE CRÉDITO -->
       <div id="cartao-opcoes" class="space-y-3 bg-slate-900/70 p-3 rounded-xl border border-indigo-500/40 hidden">
         <div class="grid grid-cols-3 gap-2">
           <div>
@@ -226,29 +247,87 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
     </form>
   </div>
 
+  <!-- CAPTURA GLOBAL DE ERROS ANTES DO SCRIPT PRINCIPAL (IMPEDE TELA PRETA) -->
+  <script>
+    window.__appBooted = false;
+
+    function exibirErroInicializacao(mensagem) {
+      var loadingScreen = document.getElementById('loading-screen');
+      var loginScreen = document.getElementById('login-screen');
+      var lockScreen = document.getElementById('lock-screen');
+      var appScreen = document.getElementById('app-screen');
+      var spinner = document.getElementById('loading-spinner');
+      var loadingText = document.getElementById('loading-text');
+      var errBox = document.getElementById('boot-error-box');
+      var errMsg = document.getElementById('boot-error-msg');
+
+      // Se o app já abriu normalmente, exibe na barra de status sem fechar a tela
+      if (window.__appBooted) {
+        var statusMsg = document.getElementById('status-msg');
+        if (statusMsg) {
+          statusMsg.textContent = 'Erro: ' + (mensagem || 'Falha inesperada.');
+          statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
+        }
+        return;
+      }
+
+      if (loginScreen) loginScreen.classList.add('hidden');
+      if (lockScreen) lockScreen.classList.add('hidden');
+      if (appScreen) appScreen.classList.add('hidden');
+      if (loadingScreen) loadingScreen.classList.remove('hidden');
+      if (spinner) spinner.classList.add('hidden');
+      if (loadingText) loadingText.textContent = 'Erro ao inicializar o aplicativo';
+      if (errBox) errBox.classList.remove('hidden');
+      if (errMsg) errMsg.textContent = mensagem || 'Erro desconhecido ao carregar o script.';
+    }
+
+    function resetarSessaoLocal() {
+      try {
+        localStorage.removeItem('fluxo_caixa_webauthn_cred_id');
+        Object.keys(localStorage).forEach(function(k) {
+          if (k.indexOf('sb-') === 0) localStorage.removeItem(k);
+        });
+      } catch (e) {}
+      window.location.reload();
+    }
+
+    window.addEventListener('error', function(e) {
+      exibirErroInicializacao((e && e.message) ? e.message : 'Erro de sintaxe ou carregamento.');
+    });
+
+    window.addEventListener('unhandledrejection', function(e) {
+      var motivo = (e && e.reason && e.reason.message) ? e.reason.message : String((e && e.reason) || 'Falha assíncrona.');
+      exibirErroInicializacao(motivo);
+    });
+  </script>
+
   <script>
     // =========================================================
-    // 1. CONFIGURAÇÕES (COLE SUAS 3 CHAVES DO SEU index.html ATUAL)
+    // 1. CONFIGURAÇÕES — PREENCHA APENAS AS 2 LINHAS ABAIXO!
+    //    (Mantenha as aspas simples '...' no começo e no fim)
     // =========================================================
     const SUPABASE_URL = 'https://agvmypuwteqcmyoqfiis.supabase.co';
-    const SUPABASE_ANON_KEY = 'COLE_AQUI_SUA_CHAVE_ANON_PUBLIC';
-    const APPS_SCRIPT_URL = 'COLE_AQUI_SUA_URL_DO_APP_DA_WEB_TERMINANDO_EM_EXEC';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFndm15cHV3dGVxY215b3FmaWlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDAyODUsImV4cCI6MjExMTAxNjI4NX0.DzEP6Av8s_LsTsc_MoLZdsDSzAyKqzDdo1XddOmOjIA';
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fjw5g5znQLswvPGKjTMF5Pt5XvmWlEdn9zaGYrtCDEtTAxIIxv4AsdKA/exec';
 
     // =========================================================
-    // 2. CONFIGURAÇÃO DOS CARTÕES (AJUSTE O DIA DE FECHAMENTO SE NECESSÁRIO)
+    // 2. CONFIGURAÇÃO DOS CARTÕES (FECHAMENTO E VENCIMENTO)
+    //    Ajuste diaFechamento se o banco fechar em outro dia
     // =========================================================
     const CARTOES_CONFIG = {
       'Cartão B (Dia 01)': { diaVenc: '01', diaFechamento: 23, tipoFechamento: 'mes_anterior' },
       'Cartão V (Dia 11)': { diaVenc: '11', diaFechamento: 4,  tipoFechamento: 'mesmo_mes' }
     };
 
-    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const MESES_ABREV = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const BIO_KEY = 'fluxo_caixa_webauthn_cred_id';
 
+    const loadingScreen = document.getElementById('loading-screen');
     const loginScreen = document.getElementById('login-screen');
     const lockScreen = document.getElementById('lock-screen');
     const appScreen = document.getElementById('app-screen');
+
+    let supabaseClient = null;
     let currentUser = null;
 
     // --- UTILITÁRIOS ---
@@ -262,7 +341,7 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
       const anoAtual = new Date().getFullYear();
       const selAno = document.getElementById('ano_fatura');
       selAno.innerHTML = '';
-      for (let a = anoAtual - 1; a <= anoAtual + 3; a++) {
+      for (let a = anoAtual - 1; a <= anoAtual + 4; a++) {
         const opt = document.createElement('option');
         opt.value = String(a);
         opt.textContent = String(a);
@@ -271,17 +350,15 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
       selAno.value = String(anoAtual);
     }
 
-    definirDataLocalHoje();
-    popularAnosFatura();
-
     function formatarBRL(valor) {
       return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     }
 
     function selecionarOpcaoSegura(selectId, valor, padrao) {
       const select = document.getElementById(selectId);
-      const existe = Array.from(select.options).some(opt => opt.value === valor);
-      select.value = existe ? valor : padrao;
+      const valStr = String(valor || '');
+      const existe = Array.from(select.options).some(opt => opt.value === valStr);
+      select.value = existe ? valStr : padrao;
     }
 
     function ajustarStatusPadrao() {
@@ -381,7 +458,7 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
       return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
     }
 
-    // --- COMUNICAÇÃO COM O APPS SCRIPT (SEM ERRO DE CORS) ---
+    // --- COMUNICAÇÃO COM O APPS SCRIPT ---
     async function chamarAppsScript(payload) {
       const { data: { session } } = await supabaseClient.auth.getSession();
       if (!session || !session.access_token) {
@@ -390,9 +467,10 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
       }
 
       const corpo = JSON.stringify({ ...payload, accessToken: session.access_token });
+      const urlLimpa = APPS_SCRIPT_URL.trim();
 
       if (payload.acao === 'sincronizar') {
-        await fetch(APPS_SCRIPT_URL, {
+        await fetch(urlLimpa, {
           method: 'POST',
           mode: 'no-cors',
           credentials: 'omit',
@@ -401,7 +479,7 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
         return { sucesso: true };
       }
 
-      const resp = await fetch(APPS_SCRIPT_URL, {
+      const resp = await fetch(urlLimpa, {
         method: 'POST',
         credentials: 'omit',
         redirect: 'follow',
@@ -415,8 +493,14 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
 
     // --- WEBAUTHN (PIN / BIOMETRIA NATIVA DO APARELHO) ---
     async function suportaBiometria() {
-      return window.PublicKeyCredential &&
-        await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      try {
+        return Boolean(
+          window.PublicKeyCredential &&
+          await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+        );
+      } catch (e) {
+        return false;
+      }
     }
 
     async function ativarBiometria() {
@@ -487,14 +571,18 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
 
     // --- CONTROLE DE TELAS E SESSÃO ---
     function mostrarLogin() {
+      window.__appBooted = true;
+      loadingScreen.classList.add('hidden');
       loginScreen.classList.remove('hidden');
       lockScreen.classList.add('hidden');
       appScreen.classList.add('hidden');
     }
 
     function mostrarTelaBloqueio(user) {
+      window.__appBooted = true;
       currentUser = user;
       document.getElementById('lock-user-email').textContent = user.email;
+      loadingScreen.classList.add('hidden');
       loginScreen.classList.add('hidden');
       appScreen.classList.add('hidden');
       lockScreen.classList.remove('hidden');
@@ -502,8 +590,10 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
     }
 
     async function mostrarApp(user) {
+      window.__appBooted = true;
       currentUser = user;
       document.getElementById('user-display').textContent = user.email;
+      loadingScreen.classList.add('hidden');
       loginScreen.classList.add('hidden');
       lockScreen.classList.add('hidden');
       appScreen.classList.remove('hidden');
@@ -513,17 +603,46 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
       }
     }
 
+    // --- INICIALIZAÇÃO SEGURA COM VALIDAÇÃO DAS CHAVES ---
     async function iniciar() {
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      if (!session) {
-        mostrarLogin();
-      } else if (localStorage.getItem(BIO_KEY)) {
-        mostrarTelaBloqueio(session.user);
-      } else {
-        mostrarApp(session.user);
+      try {
+        definirDataLocalHoje();
+        popularAnosFatura();
+
+        if (typeof window.supabase === 'undefined') {
+          throw new Error('Biblioteca do Supabase não carregou. Verifique sua internet e recarregue.');
+        }
+
+        const anonKeyLimpa = (SUPABASE_ANON_KEY || '').trim();
+        const scriptUrlLimpa = (APPS_SCRIPT_URL || '').trim();
+
+        if (!anonKeyLimpa || anonKeyLimpa.includes('COLE_AQUI')) {
+          throw new Error('Falta colar sua SUPABASE_ANON_KEY no topo do <script> no index.html.');
+        }
+
+        if (!scriptUrlLimpa || scriptUrlLimpa.includes('COLE_AQUI') || !scriptUrlLimpa.endsWith('/exec')) {
+          throw new Error('Falta colar sua APPS_SCRIPT_URL (terminando em /exec) no topo do <script> no index.html.');
+        }
+
+        supabaseClient = window.supabase.createClient(SUPABASE_URL.trim(), anonKeyLimpa);
+
+        const { data, error } = await supabaseClient.auth.getSession();
+        if (error) {
+          throw new Error('Erro ao validar sessão do Supabase: ' + error.message);
+        }
+
+        const session = data && data.session;
+        if (!session) {
+          mostrarLogin();
+        } else if (localStorage.getItem(BIO_KEY)) {
+          mostrarTelaBloqueio(session.user);
+        } else {
+          mostrarApp(session.user);
+        }
+      } catch (err) {
+        exibirErroInicializacao(err.message || String(err));
       }
     }
-    iniciar();
 
     // --- LOGIN ---
     document.getElementById('login-form').addEventListener('submit', async (e) => {
@@ -537,15 +656,20 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
       btnLogin.disabled = true;
       btnLogin.textContent = 'Entrando...';
 
-      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-      btnLogin.disabled = false;
-      btnLogin.textContent = 'Entrar';
-
-      if (error) {
-        errorMsg.textContent = 'Acesso negado. Verifique e-mail e senha.';
+      try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) {
+          errorMsg.textContent = 'Acesso negado. Verifique e-mail e senha.';
+          errorMsg.classList.remove('hidden');
+        } else {
+          mostrarApp(data.user);
+        }
+      } catch (err) {
+        errorMsg.textContent = 'Erro ao conectar: ' + err.message;
         errorMsg.classList.remove('hidden');
-      } else {
-        mostrarApp(data.user);
+      } finally {
+        btnLogin.disabled = false;
+        btnLogin.textContent = 'Entrar';
       }
     });
 
@@ -562,29 +686,47 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
       cameraText.textContent = 'Lendo NF com IA...';
       statusMsg.classList.add('hidden');
 
+      const finalizarCamera = () => {
+        btnCamera.disabled = false;
+        cameraText.textContent = 'Fotografar NF / Comprovante';
+        event.target.value = '';
+      };
+
       const reader = new FileReader();
+      reader.onerror = function() {
+        statusMsg.textContent = 'Não foi possível ler o arquivo de imagem.';
+        statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
+        finalizarCamera();
+      };
+
       reader.onload = function(e) {
         const img = new Image();
+        img.onerror = function() {
+          statusMsg.textContent = 'Formato de imagem inválido ou corrompido.';
+          statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
+          finalizarCamera();
+        };
+
         img.onload = async function() {
-          const canvas = document.createElement('canvas');
-          const maxDim = 1024;
-          let width = img.width;
-          let height = img.height;
-
-          if (width > height && width > maxDim) {
-            height *= maxDim / width;
-            width = maxDim;
-          } else if (height > maxDim) {
-            width *= maxDim / height;
-            height = maxDim;
-          }
-
-          canvas.width = width;
-          canvas.height = height;
-          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-          const base64Clean = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
-
           try {
+            const canvas = document.createElement('canvas');
+            const maxDim = 1024;
+            let width = img.width;
+            let height = img.height;
+
+            if (width > height && width > maxDim) {
+              height *= maxDim / width;
+              width = maxDim;
+            } else if (height > maxDim) {
+              width *= maxDim / height;
+              height = maxDim;
+            }
+
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            const base64Clean = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+
             const { data: dados, error } = await supabaseClient.functions.invoke('ler-nf', {
               body: {
                 base64Image: base64Clean,
@@ -594,6 +736,7 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
 
             if (error) throw new Error(error.message || 'Falha na função ler-nf.');
             if (dados && dados.erro) throw new Error(dados.erro);
+            if (!dados || typeof dados !== 'object') throw new Error('Resposta inválida da IA.');
 
             if (dados.data_lancamento && /^\d{4}-\d{2}-\d{2}$/.test(dados.data_lancamento)) {
               document.getElementById('data_lancamento').value = dados.data_lancamento;
@@ -605,22 +748,34 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
             if (dados.categoria) {
               selecionarOpcaoSegura('categoria', dados.categoria, 'Rotina e Estilo de Vida');
             }
-            if (dados.descricao) document.getElementById('descricao').value = dados.descricao;
-            if (dados.valor_realizado) document.getElementById('valor_realizado').value = dados.valor_realizado;
+            if (dados.descricao) {
+              document.getElementById('descricao').value = String(dados.descricao).trim();
+            }
+            if (dados.valor_realizado !== undefined && dados.valor_realizado !== null && dados.valor_realizado !== '') {
+              const valorNum = Number(String(dados.valor_realizado).replace(',', '.'));
+              if (!isNaN(valorNum) && valorNum > 0) {
+                document.getElementById('valor_realizado').value = valorNum.toFixed(2);
+              }
+            }
             if (dados.forma_pagamento) {
               selecionarOpcaoSegura('forma_pagamento', dados.forma_pagamento, 'Débito / Pix');
             }
+
             atualizarOpcoesCartao(true);
+
+            // Se a IA identificou parcelas no comprovante de crédito (ex: 3x), preenche automaticamente
+            if (dados.parcelas && Number(dados.parcelas) > 1 && CARTOES_CONFIG[document.getElementById('forma_pagamento').value]) {
+              selecionarOpcaoSegura('parcelas', String(parseInt(dados.parcelas, 10)), '1');
+              atualizarPreviaParcelas();
+            }
 
             statusMsg.textContent = '✨ Cupom lido! Confira a forma de pagamento e clique em Salvar.';
             statusMsg.className = 'text-xs text-center py-1 rounded text-indigo-300';
           } catch (err) {
-            statusMsg.textContent = 'Erro ao ler imagem: ' + err.message;
+            statusMsg.textContent = 'Erro ao ler imagem: ' + (err.message || err);
             statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
           } finally {
-            btnCamera.disabled = false;
-            cameraText.textContent = 'Fotografar NF / Comprovante';
-            event.target.value = '';
+            finalizarCamera();
           }
         };
         img.src = e.target.result;
@@ -636,99 +791,101 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
       btn.disabled = true;
       btn.textContent = 'Salvando...';
 
-      const dataStr = document.getElementById('data_lancamento').value;
-      const [, mesDataNum] = dataStr.split('-').map(Number);
-      const mesDataIdx = mesDataNum - 1;
+      try {
+        const dataStr = document.getElementById('data_lancamento').value;
+        const partesData = dataStr.split('-').map(Number);
+        if (partesData.length !== 3) {
+          throw new Error('Data da compra inválida.');
+        }
+        const mesDataIdx = partesData[1] - 1;
 
-      const formaPgto = document.getElementById('forma_pagamento').value;
-      const cfgCartao = CARTOES_CONFIG[formaPgto];
-      const qtdParcelas = cfgCartao ? (parseInt(document.getElementById('parcelas').value, 10) || 1) : 1;
+        const formaPgto = document.getElementById('forma_pagamento').value;
+        const cfgCartao = CARTOES_CONFIG[formaPgto];
+        const qtdParcelas = cfgCartao ? (parseInt(document.getElementById('parcelas').value, 10) || 1) : 1;
 
-      const valRealTotal = parseFloat(document.getElementById('valor_realizado').value);
-      const valPrevInput = document.getElementById('valor_previsto').value;
-      const valPrevTotal = valPrevInput !== '' ? parseFloat(valPrevInput) : valRealTotal;
+        const valRealTotal = parseFloat(document.getElementById('valor_realizado').value);
+        if (isNaN(valRealTotal) || valRealTotal <= 0) {
+          throw new Error('Informe um valor total maior que zero.');
+        }
 
-      const tipo = document.getElementById('tipo').value;
-      const categoria = document.getElementById('categoria').value;
-      const descricaoBase = document.getElementById('descricao').value.trim();
-      const status = document.getElementById('status').value;
+        const valPrevInput = document.getElementById('valor_previsto').value;
+        const valPrevTotal = valPrevInput !== '' ? parseFloat(valPrevInput) : valRealTotal;
 
-      const payloads = [];
+        const tipo = document.getElementById('tipo').value;
+        const categoria = document.getElementById('categoria').value;
+        const descricaoBase = document.getElementById('descricao').value.trim();
+        const status = document.getElementById('status').value;
 
-      if (!cfgCartao) {
-        // Débito / Pix ou Dinheiro / Boleto -> entra no mês exato da compra
-        payloads.push({
-          data_lancamento: dataStr,
-          mes: MESES_ABREV[mesDataIdx],
-          tipo: tipo,
-          categoria: categoria,
-          descricao: descricaoBase,
-          valor_previsto: valPrevTotal,
-          valor_realizado: valRealTotal,
-          status: status,
-          forma_pagamento: formaPgto,
-          usuario_email: currentUser.email
-        });
-      } else {
-        // Cartão B (Dia 01) ou Cartão V (Dia 11) -> 1x ou Parcelado (2x até 24x)
-        const mesInicialIdx = MESES_ABREV.indexOf(document.getElementById('mes_fatura').value);
-        const anoInicial = parseInt(document.getElementById('ano_fatura').value, 10) || new Date().getFullYear();
+        const payloads = [];
 
-        const realParcelaBase = Math.floor((valRealTotal / qtdParcelas) * 100) / 100;
-        const realParcela1 = Number((valRealTotal - realParcelaBase * (qtdParcelas - 1)).toFixed(2));
-
-        const prevParcelaBase = Math.floor((valPrevTotal / qtdParcelas) * 100) / 100;
-        const prevParcela1 = Number((valPrevTotal - prevParcelaBase * (qtdParcelas - 1)).toFixed(2));
-
-        for (let i = 0; i < qtdParcelas; i++) {
-          const totalMeses = mesInicialIdx + i;
-          const mesParcelaIdx = totalMeses % 12;
-          const anoParcela = anoInicial + Math.floor(totalMeses / 12);
-          const mesNumStr = String(mesParcelaIdx + 1).padStart(2, '0');
-
-          // Data gravada = data de vencimento daquela fatura (garante Ano/Mês 100% corretos na planilha e no Telegram)
-          const dataFatura = `${anoParcela}-${mesNumStr}-${cfgCartao.diaVenc}`;
-          const descFinal = qtdParcelas > 1
-            ? `${descricaoBase} (${i + 1}/${qtdParcelas})`
-            : descricaoBase;
-
+        if (!cfgCartao) {
+          // Débito / Pix ou Dinheiro / Boleto -> entra no mês da compra
           payloads.push({
-            data_lancamento: dataFatura,
-            mes: MESES_ABREV[mesParcelaIdx],
+            data_lancamento: dataStr,
+            mes: MESES_ABREV[mesDataIdx],
             tipo: tipo,
             categoria: categoria,
-            descricao: descFinal,
-            valor_previsto: i === 0 ? prevParcela1 : prevParcelaBase,
-            valor_realizado: i === 0 ? realParcela1 : realParcelaBase,
+            descricao: descricaoBase,
+            valor_previsto: valPrevTotal,
+            valor_realizado: valRealTotal,
             status: status,
             forma_pagamento: formaPgto,
             usuario_email: currentUser.email
           });
+        } else {
+          // Cartão B (Dia 01) ou Cartão V (Dia 11) -> 1x ou Parcelado (2x até 24x)
+          const mesInicialIdx = MESES_ABREV.indexOf(document.getElementById('mes_fatura').value);
+          const anoInicial = parseInt(document.getElementById('ano_fatura').value, 10) || new Date().getFullYear();
+
+          const realParcelaBase = Math.floor((valRealTotal / qtdParcelas) * 100) / 100;
+          const realParcela1 = Number((valRealTotal - realParcelaBase * (qtdParcelas - 1)).toFixed(2));
+
+          const prevParcelaBase = Math.floor((valPrevTotal / qtdParcelas) * 100) / 100;
+          const prevParcela1 = Number((valPrevTotal - prevParcelaBase * (qtdParcelas - 1)).toFixed(2));
+
+          for (let i = 0; i < qtdParcelas; i++) {
+            const totalMeses = mesInicialIdx + i;
+            const mesParcelaIdx = totalMeses % 12;
+            const anoParcela = anoInicial + Math.floor(totalMeses / 12);
+            const mesNumStr = String(mesParcelaIdx + 1).padStart(2, '0');
+
+            const dataFatura = `${anoParcela}-${mesNumStr}-${cfgCartao.diaVenc}`;
+            const descFinal = qtdParcelas > 1
+              ? `${descricaoBase} (${i + 1}/${qtdParcelas})`
+              : descricaoBase;
+
+            payloads.push({
+              data_lancamento: dataFatura,
+              mes: MESES_ABREV[mesParcelaIdx],
+              tipo: tipo,
+              categoria: categoria,
+              descricao: descFinal,
+              valor_previsto: i === 0 ? prevParcela1 : prevParcelaBase,
+              valor_realizado: i === 0 ? realParcela1 : realParcelaBase,
+              status: status,
+              forma_pagamento: formaPgto,
+              usuario_email: currentUser.email
+            });
+          }
         }
-      }
 
-      const { error } = await supabaseClient.from('lancamentos').insert(payloads);
+        const { error } = await supabaseClient.from('lancamentos').insert(payloads);
+        if (error) {
+          throw new Error('Erro ao salvar no Supabase: ' + error.message);
+        }
 
-      if (error) {
-        statusMsg.textContent = 'Erro ao salvar: ' + error.message;
-        statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
-        btn.disabled = false;
-        btn.textContent = 'Salvar Lançamento';
-        return;
-      }
+        statusMsg.textContent = qtdParcelas > 1
+          ? `Salvas ${qtdParcelas} parcelas no Supabase! Sincronizando...`
+          : 'Salvo no Supabase! Sincronizando com a planilha...';
+        statusMsg.className = 'text-xs text-center py-1 rounded text-emerald-400';
 
-      statusMsg.textContent = qtdParcelas > 1
-        ? `Salvas ${qtdParcelas} parcelas no Supabase! Sincronizando...`
-        : 'Salvo no Supabase! Sincronizando com a planilha...';
-      statusMsg.className = 'text-xs text-center py-1 rounded text-emerald-400';
+        // Limpa os campos após confirmar gravação no Supabase
+        document.getElementById('descricao').value = '';
+        document.getElementById('valor_realizado').value = '';
+        document.getElementById('valor_previsto').value = '';
+        document.getElementById('parcelas').value = '1';
+        atualizarPreviaParcelas();
 
-      document.getElementById('descricao').value = '';
-      document.getElementById('valor_realizado').value = '';
-      document.getElementById('valor_previsto').value = '';
-      document.getElementById('parcelas').value = '1';
-      atualizarPreviaParcelas();
-
-      try {
         const res = await chamarAppsScript({ acao: 'sincronizar' });
         if (res && res.sucesso === false) {
           statusMsg.textContent = 'Salvo no banco, erro na planilha: ' + res.erro;
@@ -740,7 +897,7 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
           statusMsg.className = 'text-xs text-center py-1 rounded text-emerald-400';
         }
       } catch (err) {
-        statusMsg.textContent = 'Salvo no banco, erro ao sincronizar: ' + err.message;
+        statusMsg.textContent = err.message || 'Erro inesperado ao salvar.';
         statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
       } finally {
         btn.disabled = false;
@@ -749,11 +906,15 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fj
     });
 
     async function logout() {
-      localStorage.removeItem(BIO_KEY);
-      await supabaseClient.auth.signOut();
+      try {
+        localStorage.removeItem(BIO_KEY);
+        if (supabaseClient) await supabaseClient.auth.signOut();
+      } catch (e) {}
       currentUser = null;
       mostrarLogin();
     }
+
+    iniciar();
   </script>
 </body>
 </html>
