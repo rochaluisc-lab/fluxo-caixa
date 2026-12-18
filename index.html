@@ -1,3 +1,6 @@
+const SUPABASE_URL = 'https://agvmypuwteqcmyoqfiis.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFndm15cHV3dGVxY215b3FmaWlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDAyODUsImV4cCI6MjExMTAxNjI4NX0.DzEP6Av8s_LsTsc_MoLZdsDSzAyKqzDdo1XddOmOjIA';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fjw5g5znQLswvPGKjTMF5Pt5XvmWlEdn9zaGYrtCDEtTAxIIxv4AsdKA/exec';
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -12,7 +15,7 @@
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-4">
 
-  <!-- 1. TELA DE LOGIN (E-MAIL E SENHA - APENAS 1ª VEZ NO APARELHO) -->
+  <!-- 1. TELA DE LOGIN -->
   <div id="login-screen" class="w-full max-w-sm bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700 hidden">
     <div class="text-center mb-6">
       <h1 class="text-2xl font-bold text-emerald-400">Fluxo de Caixa</h1>
@@ -37,7 +40,7 @@
     </form>
   </div>
 
-  <!-- 2. TELA DE BLOQUEIO NATIVO (PIN / BIOMETRIA DO CELULAR) -->
+  <!-- 2. TELA DE BLOQUEIO (PIN / BIOMETRIA DO CELULAR) -->
   <div id="lock-screen" class="w-full max-w-sm bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700 text-center hidden">
     <div class="w-16 h-16 bg-emerald-500/15 border border-emerald-500/30 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
       🔒
@@ -87,8 +90,8 @@
     <form id="expense-form" class="space-y-3.5">
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Data</label>
-          <input type="date" id="data_lancamento" required
+          <label class="block text-xs text-slate-400 mb-1">Data da Compra</label>
+          <input type="date" id="data_lancamento" required onchange="atualizarOpcoesCartao(true)"
             class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
         </div>
         <div>
@@ -126,36 +129,91 @@
         </select>
       </div>
 
-<div>
-     <label class="block text-xs text-slate-400 mb-1">Descrição (Coluna E)</label>
-     <input type="text" id="descricao" list="sugestoes-descricao" placeholder="Ex: Energia, Supermercado, Farmácia..." required
-       class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
-     <datalist id="sugestoes-descricao">
-       <option value="Energia Elétrica">
-       <option value="Água e Saneamento">
-       <option value="Internet Fibra e Telefonia">
-       <option value="Plano de Saúde">
-       <option value="Educação / Mensalidade">
-       <option value="Obra / Reforma">
-       <option value="Parcela Empréstimo 1">
-       <option value="Parcela Empréstimo 2">
-       <option value="Supermercado">
-       <option value="Combustível">
-       <option value="Salário 1">
-       <option value="Salário 2">
-     </datalist>
-   </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Descrição (Coluna E)</label>
+        <input type="text" id="descricao" list="sugestoes-descricao" placeholder="Ex: Energia, Supermercado, Farmácia..." required
+          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+        <datalist id="sugestoes-descricao">
+          <option value="Energia Elétrica">
+          <option value="Água e Saneamento">
+          <option value="Internet Fibra e Telefonia">
+          <option value="Plano de Saúde">
+          <option value="Educação / Mensalidade">
+          <option value="Obra / Reforma">
+          <option value="Parcela Empréstimo 1">
+          <option value="Parcela Empréstimo 2">
+          <option value="Supermercado">
+          <option value="Combustível">
+          <option value="Salário 1">
+          <option value="Salário 2">
+        </datalist>
+      </div>
 
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Valor Realizado (R$)</label>
+          <label class="block text-xs text-slate-400 mb-1">Valor Total (R$)</label>
           <input type="number" step="0.01" min="0.01" id="valor_realizado" placeholder="0,00" required
+            oninput="atualizarPreviaParcelas()"
             class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
         </div>
         <div>
           <label class="block text-xs text-slate-400 mb-1">Previsto (Opcional)</label>
           <input type="number" step="0.01" min="0" id="valor_previsto" placeholder="Igual ao Real"
             class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+        </div>
+      </div>
+
+      <!-- FORMA DE PAGAMENTO (COLUNA L) -->
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Forma de Pagamento (Coluna L)</label>
+        <select id="forma_pagamento" onchange="atualizarOpcoesCartao(true)"
+          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm">
+          <option value="Débito / Pix">Débito / Pix</option>
+          <option value="Cartão B (Dia 01)">Cartão B (Dia 01)</option>
+          <option value="Cartão V (Dia 11)">Cartão V (Dia 11)</option>
+          <option value="Dinheiro / Boleto">Dinheiro / Boleto</option>
+        </select>
+      </div>
+
+      <!-- PAINEL INTELIGENTE DO CARTÃO DE CRÉDITO (ABRE AUTOMATICAMENTE) -->
+      <div id="cartao-opcoes" class="space-y-3 bg-slate-900/70 p-3 rounded-xl border border-indigo-500/40 hidden">
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] text-indigo-300 mb-1">1ª Fatura (Mês)</label>
+            <select id="mes_fatura" onchange="atualizarPreviaParcelas()"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs">
+              <option value="Jan">Jan</option><option value="Fev">Fev</option>
+              <option value="Mar">Mar</option><option value="Abr">Abr</option>
+              <option value="Mai">Mai</option><option value="Jun">Jun</option>
+              <option value="Jul">Jul</option><option value="Ago">Ago</option>
+              <option value="Set">Set</option><option value="Out">Out</option>
+              <option value="Nov">Nov</option><option value="Dez">Dez</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] text-indigo-300 mb-1">Ano</label>
+            <select id="ano_fatura" onchange="atualizarPreviaParcelas()"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs">
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] text-indigo-300 mb-1">Parcelas</label>
+            <select id="parcelas" onchange="atualizarPreviaParcelas()"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs">
+              <option value="1">1x (À vista)</option>
+              <option value="2">2x</option><option value="3">3x</option>
+              <option value="4">4x</option><option value="5">5x</option>
+              <option value="6">6x</option><option value="7">7x</option>
+              <option value="8">8x</option><option value="9">9x</option>
+              <option value="10">10x</option><option value="11">11x</option>
+              <option value="12">12x</option><option value="15">15x</option>
+              <option value="18">18x</option><option value="24">24x</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- PRÉVIA AUTOMÁTICA DAS PARCELAS -->
+        <div id="previa-parcelas" class="text-[11px] text-slate-300 bg-slate-800/80 rounded-lg p-2.5 border border-slate-700/80 leading-relaxed">
         </div>
       </div>
 
@@ -170,11 +228,19 @@
 
   <script>
     // =========================================================
-    // CONFIGURAÇÕES (PREENCHA ESTAS 3 LINHAS ANTES DE PUBLICAR)
+    // 1. CONFIGURAÇÕES (COLE SUAS 3 CHAVES DO SEU index.html ATUAL)
     // =========================================================
     const SUPABASE_URL = 'https://agvmypuwteqcmyoqfiis.supabase.co';
-    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFndm15cHV3dGVxY215b3FmaWlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDAyODUsImV4cCI6MjExMTAxNjI4NX0.DzEP6Av8s_LsTsc_MoLZdsDSzAyKqzDdo1XddOmOjIA';
-    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD_skyaT9JU3Fjw5g5znQLswvPGKjTMF5Pt5XvmWlEdn9zaGYrtCDEtTAxIIxv4AsdKA/exec';
+    const SUPABASE_ANON_KEY = 'COLE_AQUI_SUA_CHAVE_ANON_PUBLIC';
+    const APPS_SCRIPT_URL = 'COLE_AQUI_SUA_URL_DO_APP_DA_WEB_TERMINANDO_EM_EXEC';
+
+    // =========================================================
+    // 2. CONFIGURAÇÃO DOS CARTÕES (AJUSTE O DIA DE FECHAMENTO SE NECESSÁRIO)
+    // =========================================================
+    const CARTOES_CONFIG = {
+      'Cartão B (Dia 01)': { diaVenc: '01', diaFechamento: 23, tipoFechamento: 'mes_anterior' },
+      'Cartão V (Dia 11)': { diaVenc: '11', diaFechamento: 4,  tipoFechamento: 'mesmo_mes' }
+    };
 
     const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const MESES_ABREV = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -191,7 +257,26 @@
       const dataLocal = new Date(hoje.getTime() - (hoje.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
       document.getElementById('data_lancamento').value = dataLocal;
     }
+
+    function popularAnosFatura() {
+      const anoAtual = new Date().getFullYear();
+      const selAno = document.getElementById('ano_fatura');
+      selAno.innerHTML = '';
+      for (let a = anoAtual - 1; a <= anoAtual + 3; a++) {
+        const opt = document.createElement('option');
+        opt.value = String(a);
+        opt.textContent = String(a);
+        selAno.appendChild(opt);
+      }
+      selAno.value = String(anoAtual);
+    }
+
     definirDataLocalHoje();
+    popularAnosFatura();
+
+    function formatarBRL(valor) {
+      return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
 
     function selecionarOpcaoSegura(selectId, valor, padrao) {
       const select = document.getElementById(selectId);
@@ -202,6 +287,90 @@
     function ajustarStatusPadrao() {
       const tipo = document.getElementById('tipo').value;
       document.getElementById('status').value = (tipo === 'Receitas') ? 'Recebido' : 'Pago';
+    }
+
+    // --- LÓGICA AUTOMÁTICA DE CARTÃO E PARCELAMENTO ---
+    function atualizarOpcoesCartao(recalcularFatura) {
+      const forma = document.getElementById('forma_pagamento').value;
+      const boxCartao = document.getElementById('cartao-opcoes');
+      const cfg = CARTOES_CONFIG[forma];
+
+      if (!cfg) {
+        boxCartao.classList.add('hidden');
+        document.getElementById('parcelas').value = '1';
+        return;
+      }
+
+      boxCartao.classList.remove('hidden');
+
+      if (recalcularFatura) {
+        const dataStr = document.getElementById('data_lancamento').value;
+        if (dataStr) {
+          const [anoNum, mesNum, diaNum] = dataStr.split('-').map(Number);
+          const mesIdx = mesNum - 1;
+          let deslocamento = 0;
+
+          if (cfg.tipoFechamento === 'mes_anterior') {
+            // Vencimento dia 01: fecha ~dia 23 do mês anterior
+            deslocamento = (diaNum >= cfg.diaFechamento) ? 2 : 1;
+          } else {
+            // Vencimento dia 11: fecha ~dia 04 do próprio mês
+            deslocamento = (diaNum >= cfg.diaFechamento) ? 1 : 0;
+          }
+
+          const totalMeses = mesIdx + deslocamento;
+          const mesFaturaIdx = totalMeses % 12;
+          const anoFatura = anoNum + Math.floor(totalMeses / 12);
+
+          document.getElementById('mes_fatura').value = MESES_ABREV[mesFaturaIdx];
+          selecionarOpcaoSegura('ano_fatura', String(anoFatura), String(anoNum));
+        }
+      }
+
+      atualizarPreviaParcelas();
+    }
+
+    function atualizarPreviaParcelas() {
+      const forma = document.getElementById('forma_pagamento').value;
+      const cfg = CARTOES_CONFIG[forma];
+      const boxPrevia = document.getElementById('previa-parcelas');
+      if (!cfg) return;
+
+      const mesInicialIdx = MESES_ABREV.indexOf(document.getElementById('mes_fatura').value);
+      const anoInicial = parseInt(document.getElementById('ano_fatura').value, 10) || new Date().getFullYear();
+      const qtd = parseInt(document.getElementById('parcelas').value, 10) || 1;
+      const valTotal = parseFloat(document.getElementById('valor_realizado').value) || 0;
+
+      if (qtd === 1) {
+        const vencStr = `${cfg.diaVenc}/${String(mesInicialIdx + 1).padStart(2, '0')}/${anoInicial}`;
+        const textoVal = valTotal > 0 ? ` de <strong class="text-emerald-300">${formatarBRL(valTotal)}</strong>` : '';
+        boxPrevia.innerHTML = `📅 <strong>1 lançamento à vista</strong>${textoVal} na fatura de <strong>${MESES_ABREV[mesInicialIdx]}/${anoInicial}</strong> (venc. ${vencStr}).`;
+        return;
+      }
+
+      const parcelaBase = Math.floor((valTotal / qtd) * 100) / 100;
+      const parcela1 = valTotal > 0 ? Number((valTotal - parcelaBase * (qtd - 1)).toFixed(2)) : 0;
+
+      const fimTotal = mesInicialIdx + (qtd - 1);
+      const mesFim = MESES_ABREV[fimTotal % 12];
+      const anoFim = anoInicial + Math.floor(fimTotal / 12);
+
+      let html = `<div class="text-indigo-300 font-semibold mb-1">📋 Serão criados ${qtd} lançamentos automáticos (${MESES_ABREV[mesInicialIdx]}/${anoInicial} até ${mesFim}/${anoFim}):</div>`;
+
+      const mostrarAte = Math.min(qtd, 4);
+      for (let i = 0; i < mostrarAte; i++) {
+        const tm = mesInicialIdx + i;
+        const mStr = MESES_ABREV[tm % 12];
+        const aNum = anoInicial + Math.floor(tm / 12);
+        const vPar = (i === 0) ? parcela1 : parcelaBase;
+        const vTxt = valTotal > 0 ? ` — <span class="text-emerald-300">${formatarBRL(vPar)}</span>` : '';
+        html += `<div>• <strong>(${i + 1}/${qtd})</strong> Fatura ${mStr}/${aNum}${vTxt}</div>`;
+      }
+      if (qtd > 4) {
+        const vTxt = valTotal > 0 ? ` — <span class="text-emerald-300">${formatarBRL(parcelaBase)}</span>` : '';
+        html += `<div class="text-slate-400">... até <strong>(${qtd}/${qtd})</strong> Fatura ${mesFim}/${anoFim}${vTxt}</div>`;
+      }
+      boxPrevia.innerHTML = html;
     }
 
     function bufferToBase64(buffer) {
@@ -222,7 +391,6 @@
 
       const corpo = JSON.stringify({ ...payload, accessToken: session.access_token });
 
-      // Sincronização: evita o falso erro de CORS no redirecionamento do Google
       if (payload.acao === 'sincronizar') {
         await fetch(APPS_SCRIPT_URL, {
           method: 'POST',
@@ -233,7 +401,6 @@
         return { sucesso: true };
       }
 
-      // Leitura de NF com IA (precisa ler o JSON de retorno)
       const resp = await fetch(APPS_SCRIPT_URL, {
         method: 'POST',
         credentials: 'omit',
@@ -266,8 +433,8 @@
               displayName: currentUser.email
             },
             pubKeyCredParams: [
-              { alg: -7, type: 'public-key' },   // ES256 (Android/iOS)
-              { alg: -257, type: 'public-key' }  // RS256 (Fallback)
+              { alg: -7, type: 'public-key' },
+              { alg: -257, type: 'public-key' }
             ],
             authenticatorSelection: {
               authenticatorAttachment: 'platform',
@@ -331,7 +498,7 @@
       loginScreen.classList.add('hidden');
       appScreen.classList.add('hidden');
       lockScreen.classList.remove('hidden');
-      desbloquearComBiometria(); // Já dispara o PIN/Biometria ao abrir o app
+      desbloquearComBiometria();
     }
 
     async function mostrarApp(user) {
@@ -341,7 +508,6 @@
       lockScreen.classList.add('hidden');
       appScreen.classList.remove('hidden');
 
-      // Mostra botão "Ativar PIN" se o aparelho suportar e ainda não estiver ativo
       if (!localStorage.getItem(BIO_KEY) && await suportaBiometria()) {
         document.getElementById('btn-ativar-bio').classList.remove('hidden');
       }
@@ -383,7 +549,7 @@
       }
     });
 
-    // --- LEITURA DE NF POR FOTO ---
+    // --- LEITURA DE NF POR FOTO (SUPABASE EDGE FUNCTION ler-nf) ---
     function processarFoto(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -441,8 +607,12 @@
             }
             if (dados.descricao) document.getElementById('descricao').value = dados.descricao;
             if (dados.valor_realizado) document.getElementById('valor_realizado').value = dados.valor_realizado;
+            if (dados.forma_pagamento) {
+              selecionarOpcaoSegura('forma_pagamento', dados.forma_pagamento, 'Débito / Pix');
+            }
+            atualizarOpcoesCartao(true);
 
-            statusMsg.textContent = '✨ Cupom lido! Confira os campos e clique em Salvar.';
+            statusMsg.textContent = '✨ Cupom lido! Confira a forma de pagamento e clique em Salvar.';
             statusMsg.className = 'text-xs text-center py-1 rounded text-indigo-300';
           } catch (err) {
             statusMsg.textContent = 'Erro ao ler imagem: ' + err.message;
@@ -457,8 +627,8 @@
       };
       reader.readAsDataURL(file);
     }
-    
-    // --- SALVAR LANÇAMENTO ---
+
+    // --- SALVAR LANÇAMENTO (COM FORMA DE PAGAMENTO E PARCELAMENTO AUTOMÁTICO) ---
     document.getElementById('expense-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('btn-salvar');
@@ -467,23 +637,77 @@
       btn.textContent = 'Salvando...';
 
       const dataStr = document.getElementById('data_lancamento').value;
-      const mesAbrev = MESES_ABREV[parseInt(dataStr.split('-')[1], 10) - 1];
-      const valReal = parseFloat(document.getElementById('valor_realizado').value);
+      const [, mesDataNum] = dataStr.split('-').map(Number);
+      const mesDataIdx = mesDataNum - 1;
+
+      const formaPgto = document.getElementById('forma_pagamento').value;
+      const cfgCartao = CARTOES_CONFIG[formaPgto];
+      const qtdParcelas = cfgCartao ? (parseInt(document.getElementById('parcelas').value, 10) || 1) : 1;
+
+      const valRealTotal = parseFloat(document.getElementById('valor_realizado').value);
       const valPrevInput = document.getElementById('valor_previsto').value;
+      const valPrevTotal = valPrevInput !== '' ? parseFloat(valPrevInput) : valRealTotal;
 
-      const payload = {
-        data_lancamento: dataStr,
-        mes: mesAbrev,
-        tipo: document.getElementById('tipo').value,
-        categoria: document.getElementById('categoria').value,
-        descricao: document.getElementById('descricao').value.trim(),
-        valor_previsto: valPrevInput ? parseFloat(valPrevInput) : valReal,
-        valor_realizado: valReal,
-        status: document.getElementById('status').value,
-        usuario_email: currentUser.email
-      };
+      const tipo = document.getElementById('tipo').value;
+      const categoria = document.getElementById('categoria').value;
+      const descricaoBase = document.getElementById('descricao').value.trim();
+      const status = document.getElementById('status').value;
 
-      const { error } = await supabaseClient.from('lancamentos').insert([payload]);
+      const payloads = [];
+
+      if (!cfgCartao) {
+        // Débito / Pix ou Dinheiro / Boleto -> entra no mês exato da compra
+        payloads.push({
+          data_lancamento: dataStr,
+          mes: MESES_ABREV[mesDataIdx],
+          tipo: tipo,
+          categoria: categoria,
+          descricao: descricaoBase,
+          valor_previsto: valPrevTotal,
+          valor_realizado: valRealTotal,
+          status: status,
+          forma_pagamento: formaPgto,
+          usuario_email: currentUser.email
+        });
+      } else {
+        // Cartão B (Dia 01) ou Cartão V (Dia 11) -> 1x ou Parcelado (2x até 24x)
+        const mesInicialIdx = MESES_ABREV.indexOf(document.getElementById('mes_fatura').value);
+        const anoInicial = parseInt(document.getElementById('ano_fatura').value, 10) || new Date().getFullYear();
+
+        const realParcelaBase = Math.floor((valRealTotal / qtdParcelas) * 100) / 100;
+        const realParcela1 = Number((valRealTotal - realParcelaBase * (qtdParcelas - 1)).toFixed(2));
+
+        const prevParcelaBase = Math.floor((valPrevTotal / qtdParcelas) * 100) / 100;
+        const prevParcela1 = Number((valPrevTotal - prevParcelaBase * (qtdParcelas - 1)).toFixed(2));
+
+        for (let i = 0; i < qtdParcelas; i++) {
+          const totalMeses = mesInicialIdx + i;
+          const mesParcelaIdx = totalMeses % 12;
+          const anoParcela = anoInicial + Math.floor(totalMeses / 12);
+          const mesNumStr = String(mesParcelaIdx + 1).padStart(2, '0');
+
+          // Data gravada = data de vencimento daquela fatura (garante Ano/Mês 100% corretos na planilha e no Telegram)
+          const dataFatura = `${anoParcela}-${mesNumStr}-${cfgCartao.diaVenc}`;
+          const descFinal = qtdParcelas > 1
+            ? `${descricaoBase} (${i + 1}/${qtdParcelas})`
+            : descricaoBase;
+
+          payloads.push({
+            data_lancamento: dataFatura,
+            mes: MESES_ABREV[mesParcelaIdx],
+            tipo: tipo,
+            categoria: categoria,
+            descricao: descFinal,
+            valor_previsto: i === 0 ? prevParcela1 : prevParcelaBase,
+            valor_realizado: i === 0 ? realParcela1 : realParcelaBase,
+            status: status,
+            forma_pagamento: formaPgto,
+            usuario_email: currentUser.email
+          });
+        }
+      }
+
+      const { error } = await supabaseClient.from('lancamentos').insert(payloads);
 
       if (error) {
         statusMsg.textContent = 'Erro ao salvar: ' + error.message;
@@ -493,11 +717,16 @@
         return;
       }
 
-      statusMsg.textContent = 'Salvo no Supabase! Sincronizando com a planilha...';
+      statusMsg.textContent = qtdParcelas > 1
+        ? `Salvas ${qtdParcelas} parcelas no Supabase! Sincronizando...`
+        : 'Salvo no Supabase! Sincronizando com a planilha...';
       statusMsg.className = 'text-xs text-center py-1 rounded text-emerald-400';
+
       document.getElementById('descricao').value = '';
       document.getElementById('valor_realizado').value = '';
       document.getElementById('valor_previsto').value = '';
+      document.getElementById('parcelas').value = '1';
+      atualizarPreviaParcelas();
 
       try {
         const res = await chamarAppsScript({ acao: 'sincronizar' });
@@ -505,7 +734,9 @@
           statusMsg.textContent = 'Salvo no banco, erro na planilha: ' + res.erro;
           statusMsg.className = 'text-xs text-center py-1 rounded text-red-400';
         } else {
-          statusMsg.textContent = '✅ Gravado no Supabase e na aba Lançamentos!';
+          statusMsg.textContent = qtdParcelas > 1
+            ? `✅ ${qtdParcelas} parcelas gravadas no Supabase e na aba Lançamentos!`
+            : '✅ Gravado no Supabase e na aba Lançamentos!';
           statusMsg.className = 'text-xs text-center py-1 rounded text-emerald-400';
         }
       } catch (err) {
